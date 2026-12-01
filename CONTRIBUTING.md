@@ -78,10 +78,11 @@ step there.
 
 ## Requirements for a change
 
-- **English and German.** Every user-facing text goes into `src/i18n/en.js` and `src/i18n/de.js`;
-  `test/i18n.test.js` checks keys, shapes and use. German addresses the user formally ("Sie").
+- **English, German and Simplified Chinese.** Page texts go into `src/i18n/en.js`, `de.js` and `zh.js`;
+  Status Board summaries also go into `status/cronjobs-status`. `test/i18n.test.js` checks page text keys,
+  shapes and use. German addresses the user formally ("Sie").
 - **English in the repository.** Code, comments, docs, commit messages and pull requests are in
-  English; the only German is the translation and the tests that check it.
+  English; German and Chinese appear only as translations and in their tests.
 - **Tests** for new behaviour; `make check`, `make check-ui` and `make lint` green.
 - **SPDX header** `SPDX-License-Identifier: Apache-2.0` in every new source file.
 - **Versions and changelog** are the maintainer's: the pull request that raises `const VERSION` in
