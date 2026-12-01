@@ -25,7 +25,7 @@
 #         the user's directory of runs and the status timer (enabled, active) as before; systemd
 #         runs the units of this build. The status the upgrade writes, and the unit run once more
 #         after cron recorded again, counts the two failed jobs by their IDs and the two without
-#         recording, read as nobody and as cjuser, in English and German, without user names.
+#         recording, read as nobody and as cjuser, in English, German and Chinese, without user names.
 # remove  The package removed: its files, its units and the status files are gone and systemd no
 #         longer knows the timer; the crontabs, the recorded runs and the run recorder stay
 #         (README, "Uninstall"), and cron goes on recording.
@@ -141,6 +141,7 @@ try:
 except ValueError as e:
     sys.exit(f"not JSON ({e}): {text[:400]!r}")
 de = lang == "de"
+zh = lang == "zh"
 bad = []
 
 
@@ -153,22 +154,22 @@ need(d.get("schema") == 1 and d.get("addon") == "cronjobs", "schema 1 of cronjob
 items = {i.get("id"): i for i in d.get("items", [])}
 if want == "none":
     need(d.get("state") == "none" and not items, "state none, no items")
-    need(("Noch kein Status" if de else "No status yet") in d.get("summary", ""), "the summary says there is no status yet")
+    need(("暂无状态" if zh else "Noch kein Status" if de else "No status yet") in d.get("summary", ""), "the summary says there is no status yet")
 else:
     need(d.get("version") == version, f"version {version}")
     need(d.get("state") == "danger", "state danger")
-    need(d.get("summary") == ("2 Jobs sind in den letzten 24 Stunden fehlgeschlagen." if de else "2 jobs failed in the last 24 hours."),
+    need(d.get("summary") == ("最近 24 小时有 2 个任务失败。" if zh else "2 Jobs sind in den letzten 24 Stunden fehlgeschlagen." if de else "2 jobs failed in the last 24 hours."),
          "the summary")
     f = items.get("failed", {})
     need(f.get("state") == "danger" and f.get("value") == "2" and f.get("detail") == ", ".join(sorted(failing.split())),
          "failed: danger, 2, the IDs of the two")
     need(f.get("link") == "#/overview/results", "failed links to the latest results")
     u = items.get("unrecorded", {})
-    need(u.get("state") == "none" and u.get("value") == "2" and u.get("detail", "").startswith("2 von 6 Jobs" if de else "2 of 6 jobs"),
+    need(u.get("state") == "none" and u.get("value") == "2" and u.get("detail", "").startswith("root 和其他用户的 crontab 中共有 6 个任务" if zh else "2 von 6 Jobs" if de else "2 of 6 jobs"),
          "unrecorded: 2 of 6 jobs")
     c = items.get("cron", {})
-    need(c.get("state") == "ok" and c.get("value") == ("läuft" if de else "running") and
-         c.get("detail") == (f"{unit} läuft." if de else f"{unit} is running."), "cron: running")
+    need(c.get("state") == "ok" and c.get("value") == ("正在运行" if zh else "läuft" if de else "running") and
+         c.get("detail") == (f"{unit} 正在运行。" if zh else f"{unit} läuft." if de else f"{unit} is running."), "cron: running")
     need(not any(i in text for i in passing.split()), "no job that did not fail")
 need(user not in text, "no user name")
 if bad:
@@ -286,7 +287,7 @@ EOF
     if [ "$selinux" = 1 ]; then
         # With only root's crontab the unit of that release fails already: crontab labels root's
         # crontab user_cron_spool_t too.
-        rm -f "$state/status.json" "$state/status.de.json"
+        rm -f "$state/status.json" "$state/status.de.json" "$state/status.zh.json"
         mark=$(wc -l < "$audit")
         since=$(date +%s)
         rc=0
@@ -330,7 +331,7 @@ EOF
     ok "a run of each job recorded, with its exit code and output; those of $user as $user"
 
     next "The status unit of $old_version"
-    rm -f "$state/status.json" "$state/status.de.json"
+    rm -f "$state/status.json" "$state/status.de.json" "$state/status.zh.json"
     if [ "$selinux" = 1 ]; then mark=$(wc -l < "$audit"); fi
     since=$(date +%s)
     rc=0
@@ -419,7 +420,7 @@ new() {
     done
     [ "$(systemctl show -p Result --value "$service")" = success ] ||
         fail "the unit: $(systemctl show -p Result --value "$service"); $(journalctl -u "$service" --since "@$t_up" --no-pager -o cat)"
-    [ "$(stat -c %a "$state/status.json") $(stat -c %a "$state/status.de.json")" = "644 644" ] || fail "status files not of mode 644"
+    [ "$(stat -c %a "$state/status.json") $(stat -c %a "$state/status.de.json") $(stat -c %a "$state/status.zh.json")" = "644 644 644" ] || fail "status files not of mode 644"
     status_as nobody en > "$out/new-status.json" || fail "status as nobody: $(cat "$out/new-status.json")"
     msg=$(check_status "$out/new-status.json" en counted) || fail "the status as nobody: $msg"
     ok "written by the unit the upgrade started: as nobody it counts the two failed jobs by their IDs"
@@ -433,12 +434,12 @@ new() {
     ok "a run of each job after the upgrade, recorded as before"
     systemctl start "$service" > "$out/new-unit-2.txt" 2>&1 || fail "the unit: $(cat "$out/new-unit-2.txt")"
     for who in nobody "$user"; do
-        for lang in en de; do
+        for lang in en de zh; do
             status_as "$who" "$lang" > "$out/status-$who-$lang.json" || fail "status as $who ($lang): $(cat "$out/status-$who-$lang.json")"
             msg=$(check_status "$out/status-$who-$lang.json" "$lang" counted) || fail "the status as $who ($lang): $msg"
         done
     done
-    ok "as nobody and as $user, in English and German: the two failed jobs by their IDs, 2 of 6 jobs without recording, $cron running, no user name"
+    ok "as nobody and as $user, in English, German and Chinese: the two failed jobs by their IDs, 2 of 6 jobs without recording, $cron running, no user name"
     if [ "$selinux" = 1 ]; then note "Whether SELinux denied anything from the upgrade on, the workflow checks after the removal (tools/vm.sh avc-check)."; fi
 }
 
@@ -451,7 +452,7 @@ remove() {
     case $(installed) in "installed "*) fail "still installed: $(installed)" ;; esac
     for p in "$page" /usr/lib/cockpit-cronjobs "/usr/lib/systemd/system/$service" "/usr/lib/systemd/system/$timer" \
             /usr/share/metainfo/de.azentrius.cronjobs.metainfo.xml /usr/share/doc/cockpit-cronjobs \
-            "$state/status.json" "$state/status.de.json" "/etc/systemd/system/timers.target.wants/$timer"; do
+            "$state/status.json" "$state/status.de.json" "$state/status.zh.json" "/etc/systemd/system/timers.target.wants/$timer"; do
         [ ! -e "$p" ] && [ ! -L "$p" ] || fail "left behind: $p"
     done
     ok "the page, the status helper, its units, the AppStream data, the documentation and the status files are gone"

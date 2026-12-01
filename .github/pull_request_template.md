@@ -18,7 +18,7 @@ Security problems: do not open a pull request, see SECURITY.md.
 
 ## Checklist
 
-- [ ] Every new or changed text exists in English and German (`src/i18n/en.js` and `src/i18n/de.js`)
+- [ ] Every new or changed text exists in English and German (`src/i18n/en.js` and `src/i18n/de.js`); Simplified Chinese (`zh.js`, and Status Board summaries in `status/cronjobs-status`) is welcome but may fall back to English
 - [ ] Crontabs are written only through `SAVE_SCRIPT`; lines that are not changed stay byte for byte
 - [ ] Root scripts take values as arguments or standard input, never pasted into shell code, and check them again
 - [ ] Changed formats (records of the run recorder, crontab markers, conversion note and units, the status) are read by older and newer versions; a change to `src/cockpit-cronjobs-run` raises `CRONJOBS_RUN_VERSION` and `WRAPPER_VERSION`

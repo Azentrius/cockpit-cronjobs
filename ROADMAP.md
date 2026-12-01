@@ -15,7 +15,8 @@ order is the recommendation; stages after 1.1 are proposals until they are decid
   them as arguments or standard input, never pasted into shell code; IDs and names are checked on both
   sides.
 - **Browser:** no build step, no runtime dependencies, no external resources, nothing inline (Cockpit's
-  CSP). Every text in English and German. Usable on a phone.
+  CSP). Every text in English and German; Simplified Chinese where present, missing ones fall back to
+  English. Usable on a phone.
 - **Any server:** Debian/Ubuntu cron and cronie; nothing that only fits one installation.
 - **Tests:** unit and browser tests for every change; end-to-end only on throwaway machines
   (`test/e2e_cockpit.py`).

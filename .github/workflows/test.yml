@@ -77,6 +77,8 @@ jobs:
             $s status --lang en | grep -q "\"state\":\"none\""
             $s write
             test "$(stat -c %a /var/lib/cockpit-cronjobs/status.de.json)" = 644
+            test "$(stat -c %a /var/lib/cockpit-cronjobs/status.zh.json)" = 644
+            $s status --lang zh_CN | grep -q "\"summary\":\"root 和其他用户的 crontab 中没有任务。\""
             $s status --lang de | grep -q "\"summary\":\"In den Crontabs von root und anderen Benutzern gibt es keine Jobs.\""'
           docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/tools/dnf.sh:/dnf.sh:ro" fedora:43 sh -ec '
             sh /dnf.sh install -y -q /dist/*.rpm
@@ -84,6 +86,8 @@ jobs:
             test -f /usr/share/cockpit/cronjobs/manifest.json
             s=/usr/lib/cockpit-cronjobs/cronjobs-status
             $s write
+            test "$(stat -c %a /var/lib/cockpit-cronjobs/status.zh.json)" = 644
+            $s status --lang zh_CN | grep -q "root 和其他用户的 crontab 中没有任务。"
             $s status --lang en | grep -q "\"state\":\"ok\""'
       - name: Check tools (pinned in test/requirements.txt)
         run: pip install -r test/requirements.txt
@@ -163,12 +167,15 @@ jobs:
             $s write
             test "$(stat -c %a /var/lib/cockpit-cronjobs/status.json)" = 644
             test "$(stat -c %a /var/lib/cockpit-cronjobs/status.de.json)" = 644
+            test "$(stat -c %a /var/lib/cockpit-cronjobs/status.zh.json)" = 644
+            $s status --lang zh_CN | grep -q "root 和其他用户的 crontab 中没有任务。"
             $s status --lang en | grep -q "^{\"schema\":1,\"addon\":\"cronjobs\","
             $s status --lang en | grep -oE "\"state\":\"[a-z]+\",\"summary\":\"[^\"]*\"" | head -n 1
             dnf remove -y -q cockpit-cronjobs
             test ! -e /usr/share/cockpit/cronjobs
             test ! -e /usr/lib/cockpit-cronjobs
-            test ! -e /var/lib/cockpit-cronjobs/status.json'
+            test ! -e /var/lib/cockpit-cronjobs/status.json
+            test ! -e /var/lib/cockpit-cronjobs/status.zh.json'
 
   # The update from the previous release (PREVIOUS_* above) on this throw-away runner, with Debian's
   # cron and the .deb (test/e2e/upgrade.sh; the same test runs with cronie and the .rpm in job

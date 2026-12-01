@@ -35,7 +35,8 @@ export const DAY = 24 * HOUR;
 
 /* Like Cockpit: the choice in Cockpit's menu (cookie CockpitLang or cockpit.lang),
    else the language Cockpit serves through ../base1/po.js. Languages without a file
-   in i18n/ fall back to English. */
+   in i18n/ fall back to English. Only Simplified Chinese (zh, zh-CN, zh-SG, zh-Hans)
+   gets the Chinese texts; Traditional Chinese (zh-TW, zh-HK, zh-Hant) stays English. */
 function cockpitLanguage() {
     let lang = null;
     try {
@@ -47,8 +48,13 @@ function cockpitLanguage() {
     }
     return lang || cockpit.language || "en";
 }
+function wantedLanguage(tag) {
+    const parts = String(tag).toLowerCase().split(/[-_.]/);
+    if (parts[0] !== "zh") return parts[0];
+    return parts.length === 1 || parts.includes("cn") || parts.includes("sg") || parts.includes("hans") ? "zh" : "en";
+}
 const I18N = window.CronJobsI18n || {};
-const WANTED = String(cockpitLanguage()).toLowerCase().split(/[-_.]/)[0];
+const WANTED = wantedLanguage(cockpitLanguage());
 const LANG = Object.prototype.hasOwnProperty.call(I18N, WANTED) ? WANTED : "en";
 const L = I18N[LANG];
 export const T = L.ui;
