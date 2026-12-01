@@ -22,7 +22,7 @@ function t(name, fn) {
 const shape = v => Array.isArray(v) ? "array:" + v.length : typeof v === "function" ? "function:" + v.length
     : v && typeof v === "object" ? "object:" + Object.keys(v).sort().join(",") : typeof v;
 
-t("languages", () => assert.deepStrictEqual(LANGS.sort(), ["de", "en"]));
+t("languages", () => assert.deepStrictEqual(LANGS.sort(), ["de", "en", "zh"]));
 t("every language file is loaded by the page", () => LANGS.forEach(l => assert.ok(html.includes(`<script src="i18n/${l}.js"></script>`), l)));
 
 for (const part of ["ui", "schedule"]) {
@@ -112,7 +112,7 @@ t("the notice on PAM refusing jobs names who, why, when and where to look", () =
     LANGS.forEach(l => {
         const ui = texts[l].ui;
         const who = ui.pamRefusedUser("root", "Critical error - immediate abort");
-        assert.strictEqual(who, "root (Critical error - immediate abort)", l);
+        assert.ok(who.includes("root") && who.includes("Critical error - immediate abort"), `${l}: ${who}`);
         const body = ui.pamRefusedBody(who + " " + ui.pamRefusedMore(3), "WHEN");
         assert.ok(body.includes(who + " ") && body.includes("WHEN"), l + ": " + body);
         assert.ok(body.includes("`journalctl -t crond`") && body.includes("`/etc/environment`") && body.includes("`export`"), l);
@@ -134,6 +134,7 @@ t("the notes on cron's logind session name it and its variables", () => {
 t("locales", () => {
     assert.strictEqual(texts.de.locale, "de-DE");
     assert.strictEqual(texts.en.locale, "en-US");
+    assert.strictEqual(texts.zh.locale, "zh-CN");
 });
 
 console.log(`${passed} passed${process.exitCode ? ", some FAILED" : ""}`);

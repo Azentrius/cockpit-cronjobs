@@ -15,7 +15,7 @@ order is the recommendation; stages after 1.1 are proposals until they are decid
   them as arguments or standard input, never pasted into shell code; IDs and names are checked on both
   sides.
 - **Browser:** no build step, no runtime dependencies, no external resources, nothing inline (Cockpit's
-  CSP). Every text in English and German. Usable on a phone.
+  CSP). Every text in English, German and Simplified Chinese. Usable on a phone.
 - **Any server:** Debian/Ubuntu cron and cronie; nothing that only fits one installation.
 - **Tests:** unit and browser tests for every change; end-to-end only on throwaway machines
   (`test/e2e_cockpit.py`).
@@ -26,7 +26,7 @@ order is the recommendation; stages after 1.1 are proposals until they are decid
 
 Done in 2.1.0 (see [CHANGELOG](CHANGELOG.md)): overview of all crontabs and systemd timers, timeline
 of the next 24 hours, safe changes to the root crontab, recorded runs, run now, conversion to systemd
-timers, English and German.
+timers, English, German and Simplified Chinese.
 
 ---
 
