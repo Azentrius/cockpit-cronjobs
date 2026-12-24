@@ -108,8 +108,8 @@ The screenshots show test data in a stand-in for Cockpit; they come from the CI 
   service runs, in the status format all
   Azentrius Cockpit add-ons share, readable without administrative access, each with a link to its place
   on the page; the same state as an icon in Cockpit's menu (see below).
-- English and German, following Cockpit's language. Light and dark, following Cockpit's style. Usable on
-  a phone.
+- English, German and Simplified Chinese, following Cockpit's language. Light and dark, following
+  Cockpit's style. Usable on a phone.
 
 ## Architecture
 
@@ -338,13 +338,14 @@ the helper:
 "azentrius": { "status": ["/usr/lib/cockpit-cronjobs/cronjobs-status", "status"] }
 ```
 
-`cronjobs-status status --lang en|de` prints the status as JSON. It needs no administrative access:
+`cronjobs-status status --lang en|de|zh` prints the status as JSON. It needs no administrative access:
 `cockpit-cronjobs-status.timer` works the status out as root every 15 minutes (and two minutes after a
 boot; its service starts the helper through `/bin/sh`, so that SELinux lets it read every crontab,
 since 2.11.0: see [cronie and SELinux](#cronie-and-selinux)) and
-writes it to `/var/lib/cockpit-cronjobs/status.json` (English) and `status.de.json` (German),
-mode 644; `status` only reads the file of the language asked for (German for `de` and its regions,
-English for any other language). Without the file it reports `none` and why.
+writes it to `/var/lib/cockpit-cronjobs/status.json` (English), `status.de.json` (German) and
+`status.zh.json` (Simplified Chinese), mode 644; `status` reads the file for the requested language
+(German for `de` and its regions, Chinese for `zh` and its regions, English otherwise). Without the
+file it reports `none` and why.
 
 | Item | State | Link |
 |---|---|---|
@@ -427,7 +428,7 @@ with 2.11.0 (see [cronie and SELinux](#cronie-and-selinux)).
 | `/usr/local/libexec/cockpit-cronjobs-run` | The run recorder |
 | `/usr/lib/cockpit-cronjobs/cronjobs-status` | The status for the Status Board |
 | `/usr/lib/systemd/system/cockpit-cronjobs-status.service`, `.timer` | Writes the status every 15 minutes |
-| `/var/lib/cockpit-cronjobs/status.json`, `status.de.json` | The status in English and German (mode 644) |
+| `/var/lib/cockpit-cronjobs/status.json`, `status.de.json`, `status.zh.json` | The status in English, German and Simplified Chinese (mode 644) |
 | `/etc/systemd/system/NAME.service`, `NAME.timer` | Jobs converted to systemd timers |
 | `/var/lib/cockpit-cronjobs/converting/` | While a conversion is under way: which one wrote the units of a name (directory 700) |
 | `/var/lib/cockpit-cronjobs/.crontab.lock` | Lock while the crontab or the units of a conversion are written |
@@ -469,9 +470,10 @@ with 2.11.0 (see [cronie and SELinux](#cronie-and-selinux)).
 
 ## Translations
 
-Texts live in `src/i18n/`. To add a language, copy `en.js` to `<code>.js`, translate it, register it under
-its code at the end of the file and add a `<script>` line to `src/index.html`. The page picks it when
-Cockpit uses that language. `node test/i18n.test.js` checks that every text exists with the same shape.
+Page texts live in `src/i18n/`. To add a language, copy `en.js` to `<code>.js`, translate it, register it
+under its code at the end of the file and add a `<script>` line to `src/index.html`. The page picks it when
+Cockpit uses that language. The Status Board summary has separate translations in `status/cronjobs-status`;
+add the new language there too. `node test/i18n.test.js` checks that every page text exists with the same shape.
 
 ## Development
 
@@ -556,7 +558,7 @@ How to set up, test and send a change is in [CONTRIBUTING.md](CONTRIBUTING.md); 
     cronie's log shows PAM refusing jobs, until a job of that user starts again.
 - BusyBox cron (Alpine) is not supported. The packages are tested on Debian 13, Ubuntu 24.04, Fedora
   43, Rocky Linux and AlmaLinux 9 and 10; installing them on RHEL itself or openSUSE is untested.
-- English and German only (see [Translations](#translations)).
+- English, German and Simplified Chinese (see [Translations](#translations)).
 
 ## License
 

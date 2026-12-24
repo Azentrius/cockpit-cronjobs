@@ -4,12 +4,12 @@
 # (https://github.com/Azentrius/cockpit-cronjobs).
 #
 # Usage:
-#   cronjobs-status status [--lang en|de]   print the status as JSON; reads only the status file
-#                                           of that language, so it needs no root (any other
-#                                           language Cockpit may use gets English)
+#   cronjobs-status status [--lang en|de|zh] print the status as JSON; reads only the status file
+#                                           of that language, so it needs no root (other
+#                                           languages Cockpit may use get English)
 #   cronjobs-status write                   as root: work the status out and write it to
-#                                           /var/lib/cockpit-cronjobs/status.json (English) and
-#                                           status.de.json (German), mode 644
+#                                           /var/lib/cockpit-cronjobs/status.json (English),
+#                                           status.de.json (German) and status.zh.json (Chinese), mode 644
 #
 # cockpit-cronjobs-status.timer runs "write" every 15 minutes. It reads the crontabs of root and
 # of the other users and the recorded runs of their jobs (see cockpit-cronjobs-run), the runs of
@@ -47,13 +47,17 @@ keep=20
 named=5
 
 usage() {
-    echo "usage: cronjobs-status status [--lang en|de] | cronjobs-status write" >&2
+    echo "usage: cronjobs-status status [--lang en|de|zh] | cronjobs-status write" >&2
     exit 64
 }
 
-# say ENGLISH GERMAN: the text in the language asked for.
+# say ENGLISH GERMAN CHINESE: the text in the language asked for.
 say() {
-    if [ "$lang" = de ]; then printf '%s' "$2"; else printf '%s' "$1"; fi
+    case $lang in
+        de) printf '%s' "$2" ;;
+        zh) printf '%s' "$3" ;;
+        *) printf '%s' "$1" ;;
+    esac
 }
 
 # The version of the page, from its app.js (the only place it lives), or nothing.
@@ -649,14 +653,14 @@ refused_whom() {
         if [ "$others" = 0 ]; then
             printf root
         elif [ "$others" = 1 ]; then
-            say "root and 1 other user" "root und einem weiteren Benutzer"
+            say "root and 1 other user" "root und einem weiteren Benutzer" "root 用户和另外 1 位用户"
         else
-            say "root and $others other users" "root und $others weiteren Benutzern"
+            say "root and $others other users" "root und $others weiteren Benutzern" "root 用户和另外 $others 位用户"
         fi
     elif [ "$others" = 1 ]; then
-        say "another user" "einem anderen Benutzer"
+        say "another user" "einem anderen Benutzer" "另一位用户"
     else
-        say "$others other users" "$others anderen Benutzern"
+        say "$others other users" "$others anderen Benutzern" "另外 $others 位用户"
     fi
 }
 
@@ -669,15 +673,15 @@ failed_list() {
     if [ "$n" = 0 ]; then
         parts=
         if [ "$unnamed" = 1 ]; then
-            parts=$(say "1 job without recording, from cron's log" "1 Job ohne Aufzeichnung, aus dem Log von cron")
+            parts=$(say "1 job without recording, from cron's log" "1 Job ohne Aufzeichnung, aus dem Log von cron" "1 个未记录运行情况的任务（来自 cron 日志）")
         elif [ "$unnamed" -gt 1 ]; then
-            parts=$(say "$unnamed jobs without recording, from cron's log" "$unnamed Jobs ohne Aufzeichnung, aus dem Log von cron")
+            parts=$(say "$unnamed jobs without recording, from cron's log" "$unnamed Jobs ohne Aufzeichnung, aus dem Log von cron" "$unnamed 个未记录运行情况的任务（来自 cron 日志）")
         fi
         if [ "$hidden" -gt 0 ] && [ -n "$parts" ]; then parts="$parts; "; fi
         if [ "$hidden" = 1 ]; then
-            parts="$parts$(say "1 timer converted from the crontab of another user" "1 aus der Crontab eines anderen Benutzers umgewandelter Timer")"
+            parts="$parts$(say "1 timer converted from the crontab of another user" "1 aus der Crontab eines anderen Benutzers umgewandelter Timer" "1 个由其他用户的 crontab 转换而来的定时器")"
         elif [ "$hidden" -gt 1 ]; then
-            parts="$parts$(say "$hidden timers converted from the crontabs of other users" "$hidden aus Crontabs anderer Benutzer umgewandelte Timer")"
+            parts="$parts$(say "$hidden timers converted from the crontabs of other users" "$hidden aus Crontabs anderer Benutzer umgewandelte Timer" "$hidden 个由其他用户的 crontab 转换而来的定时器")"
         fi
         printf '%s' "$parts"
         return
@@ -686,7 +690,7 @@ failed_list() {
     if [ "$n" -gt "$named" ]; then more=$((more + n - named)); fi
     list=$(head -n "$named" "$tmp/ids" | paste -sd ',' - | sed 's/,/, /g')
     if [ "$more" -gt 0 ]; then
-        list="$list $(say "and $more more" "und $more weitere")"
+        list="$list $(say "and $more more" "und $more weitere" "以及另外 $more 项")"
     fi
     printf '%s' "$list"
 }
@@ -705,11 +709,11 @@ worst() {
 document() {
     known=$((recorded + converted))
 
-    f_title=$(say "Failed jobs (last 24 hours)" "Fehlgeschlagene Jobs (letzte 24 Stunden)")
+    f_title=$(say "Failed jobs (last 24 hours)" "Fehlgeschlagene Jobs (letzte 24 Stunden)" "失败任务（最近 24 小时）")
     f_value=
     if [ "$known" = 0 ] && [ "$logged" = 0 ]; then
         f_state=none
-        f_detail=$(say "No job records its runs." "Kein Job zeichnet seine Läufe auf.")
+        f_detail=$(say "No job records its runs." "Kein Job zeichnet seine Läufe auf." "没有任务记录运行情况。")
     elif [ "$bad" -gt 0 ]; then
         f_state=danger
         f_value=$bad
@@ -718,41 +722,41 @@ document() {
         f_state=ok
         f_value=0
         if [ "$logged" = 1 ] && [ "$known" = 0 ]; then
-            f_detail=$(say "cron's log shows no failed job." "Das Log von cron zeigt keinen fehlgeschlagenen Job.")
+            f_detail=$(say "cron's log shows no failed job." "Das Log von cron zeigt keinen fehlgeschlagenen Job." "cron 日志中没有失败任务。")
         elif [ "$logged" = 1 ] && [ "$converted" -gt 0 ]; then
-            f_detail=$(say "Recorded jobs: $recorded, timers converted from cron: $converted; none failed, and cron's log shows no failed job." "Aufgezeichnete Jobs: $recorded, aus cron umgewandelte Timer: $converted; keiner fehlgeschlagen, und das Log von cron zeigt keinen fehlgeschlagenen Job.")
+            f_detail=$(say "Recorded jobs: $recorded, timers converted from cron: $converted; none failed, and cron's log shows no failed job." "Aufgezeichnete Jobs: $recorded, aus cron umgewandelte Timer: $converted; keiner fehlgeschlagen, und das Log von cron zeigt keinen fehlgeschlagenen Job." "已记录运行情况的任务：$recorded；从 cron 转换的定时器：$converted；均未失败，且 cron 日志中没有失败任务。")
         elif [ "$logged" = 1 ]; then
-            f_detail=$(say "Recorded jobs: $recorded, none failed, and cron's log shows no failed job." "Aufgezeichnete Jobs: $recorded, keiner fehlgeschlagen, und das Log von cron zeigt keinen fehlgeschlagenen Job.")
+            f_detail=$(say "Recorded jobs: $recorded, none failed, and cron's log shows no failed job." "Aufgezeichnete Jobs: $recorded, keiner fehlgeschlagen, und das Log von cron zeigt keinen fehlgeschlagenen Job." "已记录运行情况的任务：$recorded；均未失败，且 cron 日志中没有失败任务。")
         elif [ "$converted" -gt 0 ]; then
-            f_detail=$(say "Recorded jobs: $recorded, timers converted from cron: $converted; none failed." "Aufgezeichnete Jobs: $recorded, aus cron umgewandelte Timer: $converted; keiner fehlgeschlagen.")
+            f_detail=$(say "Recorded jobs: $recorded, timers converted from cron: $converted; none failed." "Aufgezeichnete Jobs: $recorded, aus cron umgewandelte Timer: $converted; keiner fehlgeschlagen." "已记录运行情况的任务：$recorded；从 cron 转换的定时器：$converted；均未失败。")
         else
-            f_detail=$(say "Recorded jobs: $recorded, none failed." "Aufgezeichnete Jobs: $recorded, keiner fehlgeschlagen.")
+            f_detail=$(say "Recorded jobs: $recorded, none failed." "Aufgezeichnete Jobs: $recorded, keiner fehlgeschlagen." "已记录运行情况的任务：$recorded；均未失败。")
         fi
     fi
 
-    u_title=$(say "Jobs without recording" "Jobs ohne Aufzeichnung")
+    u_title=$(say "Jobs without recording" "Jobs ohne Aufzeichnung" "未记录运行情况的任务")
     plain=$((total - recorded))
     if [ "$plain" -gt 0 ] && [ "$logged" = 1 ]; then
         u_state=none
         u_value=$plain
-        u_detail=$(say "$plain of $total jobs in the crontabs of root and other users; their failures show in cron's log." "$plain von $total Jobs in den Crontabs von root und anderen Benutzern; ihre Fehlschläge zeigt das Log von cron.")
+        u_detail=$(say "$plain of $total jobs in the crontabs of root and other users; their failures show in cron's log." "$plain von $total Jobs in den Crontabs von root und anderen Benutzern; ihre Fehlschläge zeigt das Log von cron." "root 和其他用户的 crontab 中共有 $total 个任务，其中 $plain 个未记录运行情况；失败情况请查看 cron 日志。")
     elif [ "$plain" -gt 0 ]; then
         u_state=none
         u_value=$plain
-        u_detail=$(say "$plain of $total jobs in the crontabs of root and other users; their results are not known." "$plain von $total Jobs in den Crontabs von root und anderen Benutzern; ihre Ergebnisse sind nicht bekannt.")
+        u_detail=$(say "$plain of $total jobs in the crontabs of root and other users; their results are not known." "$plain von $total Jobs in den Crontabs von root und anderen Benutzern; ihre Ergebnisse sind nicht bekannt." "root 和其他用户的 crontab 中共有 $total 个任务，其中 $plain 个未记录运行情况，因此结果未知。")
     elif [ "$total" -gt 0 ]; then
         u_state=ok
         u_value=0
-        u_detail=$(say "Every job in the crontabs of root and other users records its runs." "Jeder Job in den Crontabs von root und anderen Benutzern zeichnet seine Läufe auf.")
+        u_detail=$(say "Every job in the crontabs of root and other users records its runs." "Jeder Job in den Crontabs von root und anderen Benutzern zeichnet seine Läufe auf." "root 和其他用户的 crontab 中所有任务都记录了运行情况。")
     else
         u_state=ok
         u_value=0
-        u_detail=$(say "There are no jobs in the crontabs of root and other users." "In den Crontabs von root und anderen Benutzern gibt es keine Jobs.")
+        u_detail=$(say "There are no jobs in the crontabs of root and other users." "In den Crontabs von root und anderen Benutzern gibt es keine Jobs." "root 和其他用户的 crontab 中没有任务。")
     fi
 
     # Stopped, it is a danger when the crontabs have jobs it no longer starts, else a warning. Running,
     # it is a danger too when PAM refuses its jobs (count_refused).
-    c_title=$(say "Cron service" "Cron-Dienst")
+    c_title=$(say "Cron service" "Cron-Dienst" "Cron 服务")
     c_unit=${cron% *}
     c_run=${cron##* }
     c_refused=0
@@ -760,50 +764,50 @@ document() {
     if [ -z "$cron" ]; then
         c_state=none
         c_value=
-        c_detail=$(say "No cron service was found." "Es wurde kein cron-Dienst gefunden.")
+        c_detail=$(say "No cron service was found." "Es wurde kein cron-Dienst gefunden." "未找到 cron 服务。")
     elif [ "$c_run" = active ] && [ "$refused" -gt 0 ]; then
         c_state=danger
         c_refused=1
         whom=$(refused_whom)
-        c_value=$(say "PAM refuses jobs" "PAM weist Jobs ab")
-        c_detail=$(say "$c_unit is running, but PAM refused to start the jobs of $whom (cron's log, last 24 hours), and none of them has started since." "$c_unit läuft, aber PAM hat die Jobs von $whom abgewiesen (Log von cron, letzte 24 Stunden), und seitdem ist keiner gestartet.")
+        c_value=$(say "PAM refuses jobs" "PAM weist Jobs ab" "PAM 拒绝启动任务")
+        c_detail=$(say "$c_unit is running, but PAM refused to start the jobs of $whom (cron's log, last 24 hours), and none of them has started since." "$c_unit läuft, aber PAM hat die Jobs von $whom abgewiesen (Log von cron, letzte 24 Stunden), und seitdem ist keiner gestartet." "$c_unit 正在运行，但 PAM 拒绝启动 $whom的任务（最近 24 小时的 cron 日志）；这些任务此后均未启动。")
     elif [ "$c_run" = active ]; then
         c_state=ok
-        c_value=$(say running "läuft")
-        c_detail=$(say "$c_unit is running." "$c_unit läuft.")
+        c_value=$(say running "läuft" "正在运行")
+        c_detail=$(say "$c_unit is running." "$c_unit läuft." "$c_unit 正在运行。")
     else
         if [ "$total" -gt 0 ]; then c_state=danger; else c_state=warning; fi
-        c_value=$(say stopped gestoppt)
-        c_detail=$(say "$c_unit is not running, so no cron job starts." "$c_unit läuft nicht, daher startet kein cron-Job.")
+        c_value=$(say stopped gestoppt 已停止)
+        c_detail=$(say "$c_unit is not running, so no cron job starts." "$c_unit läuft nicht, daher startet kein cron-Job." "$c_unit 未运行，因此 cron 任务无法启动。")
     fi
 
     if [ "$c_state" = danger ] || [ "$c_state" = warning ]; then
         if [ "$c_refused" = 1 ]; then
-            summary=$(say "PAM refuses to start the cron jobs of $whom, so they do not run." "PAM lässt die cron-Jobs von $whom nicht starten, daher laufen sie nicht.")
+            summary=$(say "PAM refuses to start the cron jobs of $whom, so they do not run." "PAM lässt die cron-Jobs von $whom nicht starten, daher laufen sie nicht." "PAM 拒绝启动 $whom的 cron 任务，因此这些任务没有运行。")
         else
-            summary=$(say "The cron service is not running, so no cron job starts." "Der cron-Dienst läuft nicht, daher startet kein cron-Job.")
+            summary=$(say "The cron service is not running, so no cron job starts." "Der cron-Dienst läuft nicht, daher startet kein cron-Job." "cron 服务未运行，因此没有 cron 任务会启动。")
         fi
         if [ "$bad" = 1 ]; then
-            summary="$summary $(say "1 job failed in the last 24 hours." "1 Job ist in den letzten 24 Stunden fehlgeschlagen.")"
+            summary="$summary $(say "1 job failed in the last 24 hours." "1 Job ist in den letzten 24 Stunden fehlgeschlagen." "最近 24 小时有 1 个任务失败。")"
         elif [ "$bad" -gt 1 ]; then
-            summary="$summary $(say "$bad jobs failed in the last 24 hours." "$bad Jobs sind in den letzten 24 Stunden fehlgeschlagen.")"
+            summary="$summary $(say "$bad jobs failed in the last 24 hours." "$bad Jobs sind in den letzten 24 Stunden fehlgeschlagen." "最近 24 小时有 $bad 个任务失败。")"
         fi
     elif [ "$bad" -gt 0 ]; then
         if [ "$bad" = 1 ]; then
-            summary=$(say "1 job failed in the last 24 hours." "1 Job ist in den letzten 24 Stunden fehlgeschlagen.")
+            summary=$(say "1 job failed in the last 24 hours." "1 Job ist in den letzten 24 Stunden fehlgeschlagen." "最近 24 小时有 1 个任务失败。")
         else
-            summary=$(say "$bad jobs failed in the last 24 hours." "$bad Jobs sind in den letzten 24 Stunden fehlgeschlagen.")
+            summary=$(say "$bad jobs failed in the last 24 hours." "$bad Jobs sind in den letzten 24 Stunden fehlgeschlagen." "最近 24 小时有 $bad 个任务失败。")
         fi
     elif [ "$logged" = 1 ]; then
-        summary=$(say "No job failed in the last 24 hours." "Kein Job ist in den letzten 24 Stunden fehlgeschlagen.")
+        summary=$(say "No job failed in the last 24 hours." "Kein Job ist in den letzten 24 Stunden fehlgeschlagen." "最近 24 小时没有任务失败。")
     elif [ "$converted" -gt 0 ]; then
-        summary=$(say "No recorded job and no converted timer failed in the last 24 hours." "Kein aufgezeichneter Job und kein umgewandelter Timer ist in den letzten 24 Stunden fehlgeschlagen.")
+        summary=$(say "No recorded job and no converted timer failed in the last 24 hours." "Kein aufgezeichneter Job und kein umgewandelter Timer ist in den letzten 24 Stunden fehlgeschlagen." "最近 24 小时，已记录运行情况的任务和转换后的定时器均未失败。")
     elif [ "$recorded" -gt 0 ]; then
-        summary=$(say "No recorded job failed in the last 24 hours." "Kein aufgezeichneter Job ist in den letzten 24 Stunden fehlgeschlagen.")
+        summary=$(say "No recorded job failed in the last 24 hours." "Kein aufgezeichneter Job ist in den letzten 24 Stunden fehlgeschlagen." "最近 24 小时没有已记录运行情况的任务失败。")
     elif [ "$total" -gt 0 ]; then
-        summary=$(say "No job records its runs, so their results are not known." "Kein Job zeichnet seine Läufe auf, daher sind die Ergebnisse nicht bekannt.")
+        summary=$(say "No job records its runs, so their results are not known." "Kein Job zeichnet seine Läufe auf, daher sind die Ergebnisse nicht bekannt." "没有任务记录运行情况，因此结果未知。")
     else
-        summary=$(say "There are no jobs in the crontabs of root and other users." "In den Crontabs von root und anderen Benutzern gibt es keine Jobs.")
+        summary=$(say "There are no jobs in the crontabs of root and other users." "In den Crontabs von root und anderen Benutzern gibt es keine Jobs." "root 和其他用户的 crontab 中没有任务。")
     fi
 
     head_json "$(worst "$f_state" "$u_state" "$c_state")" "$summary"
@@ -838,9 +842,12 @@ write() {
     count_refused
     # 711 as the page sets it: others reach the status files by name but list nothing.
     install -d -m 711 "$state" && chmod 711 "$state" || exit 1
-    for lang in en de; do
+    for lang in en de zh; do
         name=status.json
-        if [ "$lang" = de ]; then name=status.de.json; fi
+        case $lang in
+            de) name=status.de.json ;;
+            zh) name=status.zh.json ;;
+        esac
         out=$(mktemp "$state/.status.XXXXXX") || exit 1
         document > "$out" && chmod 644 "$out" && mv -f "$out" "$state/$name" || exit 1
         out=
@@ -850,7 +857,10 @@ write() {
 # Prints the status file of $lang; without one, a status "none" that says why.
 show() {
     f=$state/status.json
-    if [ "$lang" = de ]; then f=$state/status.de.json; fi
+    case $lang in
+        de) f=$state/status.de.json ;;
+        zh) f=$state/status.zh.json ;;
+    esac
     if [ -f "$f" ] && [ -r "$f" ]; then
         body=$(head -c 65536 "$f" 2> /dev/null)
         case $body in
@@ -859,11 +869,11 @@ show() {
                 return
                 ;;
         esac
-        reason=$(say "The status file cannot be read." "Die Statusdatei lässt sich nicht lesen.")
+        reason=$(say "The status file cannot be read." "Die Statusdatei lässt sich nicht lesen." "无法读取状态文件。")
     elif [ -e "$f" ] || { [ -d "$state" ] && [ ! -x "$state" ]; }; then
-        reason=$(say "The status file cannot be read." "Die Statusdatei lässt sich nicht lesen.")
+        reason=$(say "The status file cannot be read." "Die Statusdatei lässt sich nicht lesen." "无法读取状态文件。")
     else
-        reason=$(say "No status yet: cockpit-cronjobs-status.timer writes it every 15 minutes." "Noch kein Status: cockpit-cronjobs-status.timer schreibt ihn alle 15 Minuten.")
+        reason=$(say "No status yet: cockpit-cronjobs-status.timer writes it every 15 minutes." "Noch kein Status: cockpit-cronjobs-status.timer schreibt ihn alle 15 Minuten." "暂无状态：cockpit-cronjobs-status.timer 每 15 分钟写入一次状态。")
     fi
     checked=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     head_json none "$reason"
@@ -874,13 +884,14 @@ lang=en
 case ${1-} in
     status)
         shift
-        # Any language Cockpit may use: German for de and its regions (de-AT, de_CH), else English.
+        # Cockpit language tags may use either hyphens or underscores (for example zh-CN or zh_CN).
         if [ $# -gt 0 ]; then
             [ "$1" = --lang ] && [ $# -eq 2 ] || usage
             case $2 in *[!A-Za-z0-9_-]*) usage ;; esac
             printf '%s\n' "$2" | grep -Eqx '[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?' || usage
             case $2 in
                 [Dd][Ee]|[Dd][Ee][-_]*) lang=de ;;
+                [Zz][Hh]|[Zz][Hh][-_]*) lang=zh ;;
             esac
         fi
         show

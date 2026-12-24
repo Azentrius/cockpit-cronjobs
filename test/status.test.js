@@ -122,14 +122,15 @@ function run(sh, awk, fx, args, extra) {
     const r = spawnSync(sh, [STATUS].concat(args), { env, encoding: "utf8" });
     return { rc: r.status, out: r.stdout, err: r.stderr };
 }
-/* write, then both documents as the files hold them. */
+/* write, then all three language documents as the files hold them. */
 function written(sh, awk, fx) {
     const r = run(sh, awk, fx, ["write"]);
     assert.strictEqual(r.rc, 0, r.err);
     assert.strictEqual(r.out, "");
     const en = fs.readFileSync(path.join(fx.state, "status.json"), "utf8");
     const de = fs.readFileSync(path.join(fx.state, "status.de.json"), "utf8");
-    return { en: contract(en), de: contract(de), raw: { en, de } };
+    const zh = fs.readFileSync(path.join(fx.state, "status.zh.json"), "utf8");
+    return { en: contract(en), de: contract(de), zh: contract(zh), raw: { en, de, zh } };
 }
 const item = (doc, id) => doc.items.find(i => i.id === id);
 
@@ -591,22 +592,26 @@ for (const sh of SHELLS) {
 
         t(name + "no crontabs: nothing failed, no jobs", () => {
             const fx = fixture();
-            const { en, de, raw } = written(sh, awk, fx);
+            const { en, de, zh, raw } = written(sh, awk, fx);
             assert.strictEqual(en.state, "ok");
             assert.strictEqual(en.version, VERSION);
             assert.strictEqual(en.summary, "There are no jobs in the crontabs of root and other users.");
             assert.strictEqual(de.summary, "In den Crontabs von root und anderen Benutzern gibt es keine Jobs.");
+            assert.strictEqual(zh.summary, "root 和其他用户的 crontab 中没有任务。");
+            assert.strictEqual(item(zh, "failed").title, "失败任务（最近 24 小时）");
             assert.strictEqual(item(en, "failed").state, "none");
             assert.ok(!("value" in item(en, "failed")));
             assert.deepStrictEqual([item(en, "unrecorded").state, item(en, "unrecorded").value], ["ok", "0"]);
             assert.strictEqual(item(de, "unrecorded").title, "Jobs ohne Aufzeichnung");
             assert.strictEqual(fs.statSync(path.join(fx.state, "status.json")).mode & 0o777, 0o644);
             assert.strictEqual(fs.statSync(path.join(fx.state, "status.de.json")).mode & 0o777, 0o644);
+            assert.strictEqual(fs.statSync(path.join(fx.state, "status.zh.json")).mode & 0o777, 0o644);
             assert.strictEqual(fs.statSync(fx.state).mode & 0o777, 0o711);
-            assert.deepStrictEqual(fs.readdirSync(fx.state).sort(), ["status.de.json", "status.json"]);
+            assert.deepStrictEqual(fs.readdirSync(fx.state).sort(), ["status.de.json", "status.json", "status.zh.json"]);
             /* status prints the file of the language asked for; English without --lang */
             assert.deepStrictEqual(run(sh, awk, fx, ["status", "--lang", "en"]), { rc: 0, out: raw.en, err: "" });
             assert.deepStrictEqual(run(sh, awk, fx, ["status", "--lang", "de"]), { rc: 0, out: raw.de, err: "" });
+            assert.deepStrictEqual(run(sh, awk, fx, ["status", "--lang", "zh"]), { rc: 0, out: raw.zh, err: "" });
             assert.deepStrictEqual(run(sh, awk, fx, ["status"]), { rc: 0, out: raw.en, err: "" });
         });
 
@@ -958,7 +963,7 @@ for (const sh of SHELLS) {
                 crontab(fx, "root", tab || "* * * * * /usr/bin/true\n");
                 cronLog(fx, [].concat(...lines));
                 const d = written(sh, awk, fx);
-                return { fx, en: d.en, de: d.de, raw: d.raw, c: item(d.en, "cron"), cde: item(d.de, "cron") };
+                return { fx, en: d.en, de: d.de, zh: d.zh, raw: d.raw, c: item(d.en, "cron"), cde: item(d.de, "cron"), czh: item(d.zh, "cron") };
             };
             let r = pam([refusal(NOW - 300, 7040, "root"), refusal(NOW - 300, 7041, "alice"), refusal(NOW - 280, 7042, "www-data"),
                          refusal(NOW - 260, 7043, "bob"), [crondStart(NOW - 200, 7044, "bob", "/usr/local/bin/report")],
@@ -972,6 +977,8 @@ for (const sh of SHELLS) {
                  "Stunden), und seitdem ist keiner gestartet."], "bob's jobs start again, carol's refusal is older than 24 hours");
             assert.strictEqual(r.en.summary, "PAM refuses to start the cron jobs of root and 2 other users, so they do not run.");
             assert.strictEqual(r.de.summary, "PAM lässt die cron-Jobs von root und 2 weiteren Benutzern nicht starten, daher laufen sie nicht.");
+            assert.strictEqual(r.zh.summary, "PAM 拒绝启动 root 用户和另外 2 位用户的 cron 任务，因此这些任务没有运行。");
+            assert.strictEqual(r.czh.value, "PAM 拒绝启动任务");
             assert.ok(["alice", "www-data", "bob", "carol"].every(u => !r.raw.en.includes(u) && !r.raw.de.includes(u)), "no user name but root");
             const calls = journalCalls(r.fx).filter(c => c.startsWith("- "));
             assert.strictEqual(calls.length, 1, calls.join("; "));
@@ -997,18 +1004,20 @@ for (const sh of SHELLS) {
             /* a job of theirs started since: as before */
             r = pam([refusal(NOW - 300, 7040, "root"), [crondStart(NOW - 240, 7050, "root", "/usr/bin/true")]]);
             assert.deepStrictEqual([r.en.state, r.c.state, r.c.value, r.c.detail], ["ok", "ok", "running", "crond.service is running."]);
+            assert.strictEqual(r.czh.value, "正在运行");
             /* Debian's cron is not asked, and stopped, cron is stopped */
-            for (const [setup, value] of [[{ cron: "cron.service active", pgrep: "cron" }, "running"],
-                                          [{ cron: "crond.service inactive", pgrep: "" }, "stopped"]]) {
+            for (const [setup, value, zhValue] of [[{ cron: "cron.service active", pgrep: "cron" }, "running", "正在运行"],
+                                                   [{ cron: "crond.service inactive", pgrep: "" }, "stopped", "已停止"]]) {
                 r = pam([refusal(NOW - 300, 7040, "root")], setup);
-                assert.deepStrictEqual([r.c.value, journalCalls(r.fx)], [value, []], JSON.stringify(setup));
+                assert.deepStrictEqual([r.c.value, r.czh.value, journalCalls(r.fx)], [value, zhValue, []], JSON.stringify(setup));
             }
         });
 
         t(name + "status without a status file: none, and why", () => {
             const fx = fixture();
             for (const [lang, text] of [["en", "No status yet: cockpit-cronjobs-status.timer writes it every 15 minutes."],
-                                        ["de", "Noch kein Status: cockpit-cronjobs-status.timer schreibt ihn alle 15 Minuten."]]) {
+                                        ["de", "Noch kein Status: cockpit-cronjobs-status.timer schreibt ihn alle 15 Minuten."],
+                                        ["zh-CN", "暂无状态：cockpit-cronjobs-status.timer 每 15 分钟写入一次状态。"]]) {
                 const r = run(sh, awk, fx, ["status", "--lang", lang]);
                 assert.strictEqual(r.rc, 0, r.err);
                 const d = contract(r.out);
@@ -1023,10 +1032,13 @@ for (const sh of SHELLS) {
             const fx = fixture();
             fs.writeFileSync(path.join(fx.state, "status.json"), "{\"broken\n");
             fs.writeFileSync(path.join(fx.state, "status.de.json"), "");
+            fs.writeFileSync(path.join(fx.state, "status.zh.json"), "");
             const en = contract(run(sh, awk, fx, ["status", "--lang", "en"]).out);
             const de = contract(run(sh, awk, fx, ["status", "--lang", "de"]).out);
+            const zh = contract(run(sh, awk, fx, ["status", "--lang", "zh"]).out);
             assert.deepStrictEqual([en.state, en.summary], ["none", "The status file cannot be read."]);
             assert.deepStrictEqual([de.state, de.summary], ["none", "Die Statusdatei lässt sich nicht lesen."]);
+            assert.deepStrictEqual([zh.state, zh.summary], ["none", "无法读取状态文件。"]);
         });
 
         t(name + "without the page, no version", () => {
@@ -1039,7 +1051,7 @@ for (const sh of SHELLS) {
             const fx = fixture();
             const { raw } = written(sh, awk, fx);
             for (const [lang, file] of [["de-DE", "de"], ["de_AT", "de"], ["DE", "de"], ["fr", "en"], ["pt-BR", "en"],
-                                        ["zh_CN", "en"], ["dea", "en"]])
+                                        ["zh", "zh"], ["zh_CN", "zh"], ["zh-CN", "zh"], ["zh-Hans", "zh"], ["dea", "en"]])
                 assert.deepStrictEqual(run(sh, awk, fx, ["status", "--lang", lang]), { rc: 0, out: raw[file], err: "" }, lang);
         });
 

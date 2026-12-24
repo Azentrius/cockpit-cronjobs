@@ -2,8 +2,8 @@
 /* Tests for the status icon in Cockpit's menu (src/menu-status.js) and for the places the status
  * links to (link() in status/cronjobs-status, PLACES in src/app/tabs.js), in Node without a
  * browser: the icon as the Status Board judges the status (never better than an item, an item
- * out of date a warning), its tooltip in English and German, the file of the page's language, and
- * every link of the status a place of the page with an element to scroll to.
+ * out of date a warning), its tooltip in English, German and Chinese, the file of the page's language,
+ * and every link of the status a place of the page with an element to scroll to.
  * test/ui_test.py checks the same in the browser. Run with: node test/menu.test.js */
 "use strict";
 const assert = require("assert");
@@ -13,7 +13,7 @@ const vm = require("vm");
 
 const SRC = path.join(__dirname, "..", "src");
 const MENU = fs.readFileSync(path.join(SRC, "menu-status.js"), "utf8");
-const I18N = ["en", "de"].map(l => fs.readFileSync(path.join(SRC, "i18n", l + ".js"), "utf8")).join("\n");
+const I18N = ["en", "de", "zh"].map(l => fs.readFileSync(path.join(SRC, "i18n", l + ".js"), "utf8")).join("\n");
 const NOW = Date.parse("2026-10-20T10:00:00Z");
 let passed = 0;
 const pending = [];
@@ -77,7 +77,7 @@ t("never better than an item, as the Status Board", () => {
 });
 
 t("an item older than its stale_after: at least a warning, the tooltip says since when", () => {
-    const de = load(), en = load({ language: "en" });
+    const de = load(), en = load({ language: "en" }), zh = load({ language: "zh-CN" });
     const old = doc("ok", "Kein Job ist fehlgeschlagen.", [item("failed", "ok", 61), item("cron", "ok", 61)]);
     const when = new Date(Date.parse(at(61))).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
     assert.deepStrictEqual(de.statusOf(old), { type: "warning", title: `Kein Job ist fehlgeschlagen. (Stand ${when}, veraltet)` });
@@ -91,6 +91,8 @@ t("an item older than its stale_after: at least a warning, the tooltip says sinc
     /* the oldest item names the time */
     const two = de.statusOf(doc("ok", "S.", [item("a", "ok", 200), item("b", "ok", 90)]));
     assert.ok(two.title.includes(new Date(Date.parse(at(200))).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })), two.title);
+    const zhOld = doc("ok", "没有任务失败。", [item("failed", "ok", 61)]);
+    assert.ok(zh.statusOf(zhOld).title.startsWith("没有任务失败。（截至 ") && zh.statusOf(zhOld).title.endsWith("，数据已过期）"), zh.statusOf(zhOld).title);
 });
 
 t("what the board ignores is ignored: no zone, no stale_after, odd values", () => {
@@ -108,11 +110,14 @@ t("what the board ignores is ignored: no zone, no stale_after, odd values", () =
 
 t("the file of the page's language, read and sent once, then every five minutes", async () => {
     const files = { "/var/lib/cockpit-cronjobs/status.de.json": JSON.stringify(doc("danger", "1 Job.", [item("failed", "danger")])) + "\n",
+                    "/var/lib/cockpit-cronjobs/status.zh.json": JSON.stringify(doc("danger", "1 个任务失败。", [item("failed", "danger")])) + "\n",
                     "/var/lib/cockpit-cronjobs/status.json": JSON.stringify(doc("danger", "1 job.", [item("failed", "danger")])) + "\n" };
     for (const [opts, file, title] of [[{ language: "de" }, "status.de.json", "1 Job."], [{ language: "en" }, "status.json", "1 job."],
                                         [{ language: "fr" }, "status.json", "1 job."], [{ language: "de-AT" }, "status.de.json", "1 Job."],
+                                        [{ language: "zh" }, "status.zh.json", "1 个任务失败。"], [{ language: "zh_CN" }, "status.zh.json", "1 个任务失败。"],
+                                        [{ language: "zh-Hans" }, "status.zh.json", "1 个任务失败。"],
                                         [{ language: "de", cookie: "CockpitLang=en-us" }, "status.json", "1 job."],
-                                        [{ language: "en", cookie: "x=1; CockpitLang=de-de" }, "status.de.json", "1 Job."]]) {
+                                        [{ language: "en", cookie: "x=1; CockpitLang=zh-CN" }, "status.zh.json", "1 个任务失败。"]]) {
         const m = load(Object.assign({ files }, opts));
         await new Promise(r => setImmediate(r));
         assert.deepStrictEqual(m.reads, ["/var/lib/cockpit-cronjobs/" + file], JSON.stringify(opts));
@@ -122,7 +127,7 @@ t("the file of the page's language, read and sent once, then every five minutes"
     const none = load();
     await new Promise(r => setImmediate(r));
     assert.deepStrictEqual(none.notes, [["notify", { page_status: null }]], "no file: no icon, but sent");
-    const broken = load({ files: { "/var/lib/cockpit-cronjobs/status.de.json": "{broken" } });
+    const broken = load({ language: "zh-CN", files: { "/var/lib/cockpit-cronjobs/status.zh.json": "{broken" } });
     await new Promise(r => setImmediate(r));
     assert.deepStrictEqual(broken.notes, [["notify", { page_status: null }]], "unreadable: no icon");
 });

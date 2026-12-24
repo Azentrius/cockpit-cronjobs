@@ -5,8 +5,8 @@
  * it. So manifest.json asks Cockpit to load this page right after the login ("preload", as
  * Cockpit's own Software updates page does), hidden, and this file reads nothing but the
  * status that cockpit-cronjobs-status.timer writes for the Status Board
- * (/var/lib/cockpit-cronjobs/status.json, in German status.de.json; mode 644, so without
- * administrative access too), every five minutes again. It judges it as the Status Board
+ * (/var/lib/cockpit-cronjobs/status.json, in German status.de.json and Chinese status.zh.json; mode
+ * 644, so without administrative access too), every five minutes again. It judges it as the Status Board
  * does: never better than an item, an item older than its stale_after a warning; then
  *   danger -> "error", warning -> "warning", info -> "info", ok and none: no icon.
  * The tooltip is the summary in the page's language, with the time when it is out of date.
@@ -27,7 +27,7 @@
     const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
     /* The page's language, as app/core.js takes it (cockpitLanguage): the choice in Cockpit's
-       menu, else the one of ../base1/po.js; only German and English have a status file. */
+       menu, else the one of ../base1/po.js; the supported status files are English, German and Chinese. */
     function language() {
         let lang = null;
         try {
@@ -37,13 +37,14 @@
         if (!lang) {
             try { lang = window.localStorage.getItem("cockpit.lang"); } catch (_) { /* no storage */ }
         }
-        return String(lang || cockpit.language || "en").toLowerCase().split(/[-_.]/)[0] === "de" ? "de" : "en";
+        const base = String(lang || cockpit.language || "en").toLowerCase().split(/[-_.]/)[0];
+        return base === "de" || base === "zh" ? base : "en";
     }
     const LANG = language();
     const I18N = window.CronJobsI18n || {};
     const L = I18N[LANG] || I18N.en;
     const T = L.ui;
-    const FILE = "/var/lib/cockpit-cronjobs/" + (LANG === "de" ? "status.de.json" : "status.json");
+    const FILE = "/var/lib/cockpit-cronjobs/" + (LANG === "de" ? "status.de.json" : LANG === "zh" ? "status.zh.json" : "status.json");
 
     /* The menu's status for a status document at `now` (ms): {type, title}, or null for no icon. */
     function statusOf(doc, now) {
