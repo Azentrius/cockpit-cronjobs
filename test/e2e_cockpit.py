@@ -223,6 +223,18 @@ os.link(f"{CROND_DIR}/cj-e2e-hard", f"{CROND_SRC}/hard")
 if sh("selinuxenabled").returncode == 0:
     sh(f"chcon --reference={CROND_DIR}/cj-e2e-ok {CROND_SRC}/linkuser" + ("" if CRONIE_SELINUX else f" {CROND_SRC}/link"))
 
+# What Cockpit's own cockpit.js writes to the console, whatever page it serves: newer Chromium
+# versions refuse its unload listener, and a frame that a ping of cockpit-ws reaches before its
+# init message says so (a matter of timing; the page would then stay empty, and the checks fail).
+COCKPITS_OWN = re.compile(r"Permissions policy violation: unload is not allowed in this document\.|"
+                          r"received message before init:\s+ping")
+
+
+def cockpits_own(m):
+    return (bool(COCKPITS_OWN.fullmatch(m.text.strip()))
+            and (m.location or {}).get("url", "").split("?")[0].endswith("/base1/cockpit.js"))
+
+
 with sync_playwright() as p:
     # In a VM the browser runs on the CI runner (python -m playwright run-server), the test here.
     ws = os.environ.get("PLAYWRIGHT_WS")
@@ -231,7 +243,7 @@ with sync_playwright() as p:
     ctx.add_cookies([{"name": "CockpitLang", "value": "de-de", "url": URL}])
     page = ctx.new_page()
     problems = []
-    page.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
+    page.on("console", lambda m: problems.append(m.text) if m.type == "error" and not cockpits_own(m) else None)
     page.on("pageerror", lambda e: problems.append("pageerror: " + str(e)))
     # The console names the status of a failed load, not the file.
     page.on("response", lambda r: problems.append(f"HTTP {r.status} {r.url}") if r.status >= 400 else None)

@@ -386,7 +386,8 @@ jobs:
         env:
           PY: ${{ matrix.python }}
         run: |
-          sh tools/vm.sh root dnf install -y -q cockpit-ws cockpit-bridge cockpit-system cronie diffutils "$PY"
+          # libatomic: for the Node that Playwright brings, not in Rocky's cloud image.
+          sh tools/vm.sh root dnf install -y -q cockpit-ws cockpit-bridge cockpit-system cronie diffutils libatomic "$PY"
           sh tools/vm.sh root mkdir -p /root/cj
           tar -cf - src test/e2e_cockpit.py | sh tools/vm.sh root tar -C /root/cj -xf -
           sh tools/vm.sh copy /root/cj dist/*.rpm
