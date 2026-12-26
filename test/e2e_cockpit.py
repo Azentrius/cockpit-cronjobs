@@ -13,9 +13,10 @@ Only for a throwaway machine or container, e.g.:
 
 Runs as root (the local session is root's). CI runs it the same way on the runner's
 throwaway VM, with the Cockpit of Ubuntu 24.04 and cron as installed, and with the Cockpit
-of its backports and cron at -L 15 (job e2e-cockpit in .github/workflows/test.yml); and with
-cronie and the package in Rocky Linux 9 and 10 VMs with SELinux enforcing (job e2e-el), where
-the browser stays on the runner: PLAYWRIGHT_WS names its Playwright server."""
+of its backports and cron at -L 15 (job e2e-cockpit in .github/workflows/test.yml); and with the
+package in VMs (job e2e-vm): Debian 13 and Ubuntu 26.04 with their cron, Rocky Linux 9 and 10 with
+cronie and SELinux enforcing. There the browser stays on the runner: PLAYWRIGHT_WS names its
+Playwright server."""
 import json, os, pwd, re, shutil, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 

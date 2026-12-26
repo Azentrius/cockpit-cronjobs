@@ -42,12 +42,16 @@ root's crontab, creates a user with a crontab, writes systemd units and files in
 starts and stops cron. Run it **only on a throw-away machine or container, never on a server you
 use** (it refuses to run without `CRONJOBS_E2E_DESTRUCTIVE=1`; the top of the file says how to set up
 Cockpit for it). CI runs it on the runner's throw-away VM twice: with the Cockpit of Ubuntu 24.04 and
-cron as installed, and with the Cockpit of its backports and cron at `-L 15`. A change to what the
-page does with cron, systemd or the crontabs gets a step there.
+cron as installed, and with the Cockpit of its backports and cron at `-L 15`. The job `e2e-vm` runs it
+with the built package and the distribution's own Cockpit in VMs of Debian 13, Ubuntu 26.04 and Rocky
+Linux 9 and 10 (`tools/vm.sh`, CI only: it needs KVM; the same file in every Azentrius add-on that has
+it, do not edit it here alone); on Rocky Linux with cronie and SELinux enforcing, where any denial fails
+the job. Its two Rocky checks named `e2e` are required, those of Debian 13 and Ubuntu 26.04 not yet. A
+change to what the page does with cron, systemd or the crontabs gets a step there.
 
 `test/e2e/upgrade.sh`, just as destructive, installs the previous release, sets it up with recorded
 jobs of root and of another user, installs the build over it and removes it (CI: job `upgrade` on the
-runner, and the suite `upgrade` of job `e2e-el` in Rocky Linux VMs with SELinux enforcing). A change
+runner, and the suite `upgrade` of job `e2e-vm` in Rocky Linux VMs with SELinux enforcing). A change
 to the packages, the status helper or the files the page keeps in `/var/lib/cockpit-cronjobs` gets a
 step there.
 

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The upgrade test of Cron Jobs, on a throw-away machine with systemd and a running cron daemon (CI
 # only, never on a server): job upgrade on the runner itself with Debian's cron and the .deb, and the
-# suite upgrade of job e2e-el in a Rocky Linux VM with cronie, SELinux enforcing and the .rpm. It
+# suite upgrade of job e2e-vm in a Rocky Linux VM with cronie, SELinux enforcing and the .rpm. It
 # replaces root's crontab, gives the user cjuser a crontab, and installs, upgrades and removes the
 # package. In three steps, so that the workflow can mark the audit log after the first (tools/vm.sh
 # avc-mark) and fail on any SELinux denial after the last (avc-check):
