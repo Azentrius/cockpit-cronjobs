@@ -21,7 +21,7 @@ const SHELLS = ["/bin/dash", "/bin/bash", "/bin/sh"].filter(s => fs.existsSync(s
 function run(shell, args, opts) {
     opts = opts || {};
     const env = Object.assign({ PATH: "/usr/bin:/bin", SHELL: "/bin/sh", CRONJOBS_STATE_DIR: opts.state }, opts.env || {});
-    const r = spawnSync(shell, [WRAPPER].concat(args), { env, input: opts.input || "", maxBuffer: 64 << 20 });
+    const r = spawnSync(shell, [WRAPPER].concat(args), { env, input: opts.input || "", maxBuffer: 64 << 20, timeout: opts.timeout });
     return { rc: r.status, out: r.stdout.toString(), err: r.stderr.toString() };
 }
 function records(state, id) {
@@ -74,6 +74,21 @@ for (const sh of SHELLS) {
         assert.strictEqual(x.bytes, 65536);
         const kept = fs.readFileSync(runsDir(state, "big", x.out + ".out"), "utf8");
         assert.strictEqual(kept, r.out.slice(-65536));
+    });
+
+    t(sh + ": a tail that opens its standard input again, as uutils' does (Ubuntu 26.04), does not hang a short job", () => {
+        const state = tmpState();
+        const bin = fs.mkdtempSync(path.join(os.tmpdir(), "cronjobs-bin-"));
+        /* Only without a file, and late: the job is long over by then. */
+        fs.writeFileSync(path.join(bin, "tail"),
+                         "#!/bin/sh\nif [ $# = 2 ]; then sleep 0.3; exec /usr/bin/tail \"$@\" < /dev/stdin; fi\nexec /usr/bin/tail \"$@\"\n",
+                         { mode: 0o755 });
+        const r = run(sh, ["short", "echo quick; exit 5"], { state, timeout: 10000, env: { PATH: bin + ":/usr/bin:/bin" } });
+        assert.strictEqual(r.rc, 5);
+        assert.strictEqual(r.out, "quick\n");
+        const x = records(state, "short")[0];
+        assert.strictEqual(x.rc, 5);
+        assert.strictEqual(fs.readFileSync(runsDir(state, "short", x.out + ".out"), "utf8"), "quick\n");
     });
 
     t(sh + ": no output, no file", () => {
