@@ -23,7 +23,7 @@
 # environment is changed.
 #
 # SPDX-License-Identifier: Apache-2.0
-CRONJOBS_RUN_VERSION=3
+CRONJOBS_RUN_VERSION=4
 
 _cj_sh=${SHELL:-/bin/sh}
 _cj_umask=$(umask)
@@ -109,15 +109,18 @@ else
 fi
 
 # The output goes to our standard output (for cron) and, through a FIFO, to tail,
-# which keeps its last bytes for the record. If tail cannot write, cat drains the
-# FIFO, so the job never sees a broken pipe. The exit code travels through a file
-# because of the pipe.
+# which keeps its last bytes for the record. cat reads the FIFO and hands it on in a
+# pipe: the tail of uutils (Ubuntu 26.04) opens its standard input a second time by
+# its path, and on the FIFO of a short job, whose writer has gone by then, that never
+# returns; on a pipe it does. If tail cannot write, the second cat drains the pipe, so
+# the job never sees a broken one. The exit code travels through a file because of the
+# pipe.
 _cj_fifo=$_cj_dir/$_cj_stamp.fifo
 if ! mkfifo "$_cj_fifo" 2>/dev/null; then
     rm -f "$_cj_dir/$_cj_stamp.running"
     _cj_run
 fi
-{ tail -c $((_cj_max + 1)) > "$_cj_dir/$_cj_stamp.out" 2>/dev/null || cat > /dev/null; } < "$_cj_fifo" &
+cat < "$_cj_fifo" | { tail -c $((_cj_max + 1)) > "$_cj_dir/$_cj_stamp.out" 2>/dev/null || cat > /dev/null; } &
 _cj_tail=$!
 { ( _cj_run ) 2>&1; echo $? > "$_cj_dir/$_cj_stamp.rc"; } | tee "$_cj_fifo"
 wait "$_cj_tail"

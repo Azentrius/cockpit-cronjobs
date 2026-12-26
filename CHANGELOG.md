@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Recorded jobs on Ubuntu 26.04:** a run of a short job that records its runs could hang there, by
+  cron as well as by "run now", depending on timing: the command ran, but the run recorder waited for
+  ever, wrote no record and stayed as a process, and a job set not to start while a run goes on would
+  not start again. Ubuntu 26.04 takes `tail` from uutils, which opens its standard input a second time
+  by its path; on the recorder's named pipe that waits for a writer that has gone. The recorder gives
+  `tail` an ordinary pipe now. Its version is 4: the page offers the update of the installed one. With
+  GNU's `tail`, as on Debian and on RHEL and its rebuilds, nothing changes.
+
 ## 2.11.0 – 2026-11-01
 
 Cron Jobs works with cronie under SELinux enforcing, as on RHEL 9 and 10 and their rebuilds: the
