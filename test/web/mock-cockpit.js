@@ -178,7 +178,8 @@
         systemd: params.get("systemd") !== "no",
         cronActive: params.get("cron") !== "inactive",
         /* the run recorder installed: the version the page wants (C.WRAPPER_VERSION), 0 for an old one */
-        wrapper: wrapperParam === "missing" ? null : { version: wrapperParam === "0" ? 0 : 3 },
+        wrapper: wrapperParam === "missing" ? null : wrapperParam === "0" ? { version: 0 }
+            : { get version() { return C().WRAPPER_VERSION; } },
         wrapperInstalls: [],
         removedRuns: [],
         orphanCalls: [],
