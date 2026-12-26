@@ -172,7 +172,7 @@ jobs:
 
   # The update from the previous release (PREVIOUS_* above) on this throw-away runner, with Debian's
   # cron and the .deb (test/e2e/upgrade.sh; the same test runs with cronie and the .rpm in job
-  # e2e-el): that release set up as on its page, with jobs of root and of another user that record
+  # e2e-vm): that release set up as on its page, with jobs of root and of another user that record
   # their runs, and its status unit; then the package of this build over it with apt. Crontabs,
   # recorded runs, the run recorder and the status timer stay; the status counts the failed jobs
   # for a user without rights; cron goes on recording; removing the package leaves the crontabs,
@@ -306,29 +306,33 @@ jobs:
           name: e2e-screenshots-${{ matrix.cockpit }}
           path: test/shots/
 
-  # The same end-to-end test with cronie and the .rpm in a Rocky Linux VM with SELinux enforcing
-  # (suite e2e; tools/vm.sh: the pinned cloud image under KVM on this runner). The test runs as root
-  # in the machine against its Cockpit (port 9091, forwarded here); the browser stays on this
+  # The same end-to-end test on more systems (suite e2e), each in a VM (tools/vm.sh: the
+  # distribution's pinned cloud image under KVM on this runner), with the package of this build and
+  # the distribution's own Cockpit: Debian 13 and Ubuntu 26.04 with their cron and the .deb, and for
+  # the RHEL rebuilds Rocky Linux 9 and 10 with cronie, the .rpm and SELinux enforcing. The test runs
+  # as root in the machine against its Cockpit (port 9091, forwarded here); the browser stays on this
   # runner, behind a Playwright server bound to 127.0.0.1 that an SSH tunnel brings into the machine
-  # (the server takes no other Host header). The job fails on every SELinux denial
-  # between the mark after the set-up and the end of the test.
-  # The same upgrade test as job upgrade (suite upgrade), with the .rpm of the previous release
+  # (the server takes no other Host header). On Rocky Linux the job fails on every SELinux denial
+  # between the mark after the set-up and the end of the test; "e2e (rocky-..., cronie, SELinux
+  # enforcing)" are required checks, so their names stay as they are.
+  # On Rocky Linux also the upgrade test of job upgrade (suite upgrade), with the .rpm of the previous release
   # first: its status unit has to fail there with an SELinux denial (systemd ran its helper in
   # init_t, which may not read crontabs, root's included); the mark comes after that, so the check
   # covers the upgrade, the new status unit, the runs cron records after it and the removal.
-  # A pilot: not yet part of e2e.
-  e2e-el:
-    name: ${{ matrix.suite }} (${{ matrix.os }}, cronie, SELinux enforcing)
+  e2e-vm:
+    name: ${{ matrix.suite }} (${{ matrix.name }})
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        os: [rocky-9, rocky-10]
-        suite: [e2e, upgrade]
         include:
-          - { os: rocky-9, python: python3.12 }
-          - { os: rocky-10, python: python3 }
+          - { os: debian-13, name: debian-13, suite: e2e, package: deb, python: python3 }
+          - { os: ubuntu-26.04, name: ubuntu-26.04, suite: e2e, package: deb, python: python3 }
+          - { os: rocky-9, name: "rocky-9, cronie, SELinux enforcing", suite: e2e, package: rpm, python: python3.12 }
+          - { os: rocky-9, name: "rocky-9, cronie, SELinux enforcing", suite: upgrade, package: rpm }
+          - { os: rocky-10, name: "rocky-10, cronie, SELinux enforcing", suite: e2e, package: rpm, python: python3 }
+          - { os: rocky-10, name: "rocky-10, cronie, SELinux enforcing", suite: upgrade, package: rpm }
     env:
       VM_PORTS: "9091"
     steps:
@@ -369,7 +373,7 @@ jobs:
         env:
           OS: ${{ matrix.os }}
         run: echo "name=$(sh tools/vm.sh image "$OS")" >> "$GITHUB_OUTPUT"
-      - name: The cloud image (kept between runs by its pinned name; tools/vm.sh checks its SHA-256)
+      - name: The cloud image (kept between runs by its pinned name; tools/vm.sh checks its checksum)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/azentrius-vm
@@ -381,18 +385,32 @@ jobs:
         env:
           OS: ${{ matrix.os }}
         run: sh tools/vm.sh start "$OS"
-      - name: Cockpit, cronie, the package, the test and Playwright for it in the machine
+      - name: Cockpit, cron, the package, the test and Playwright for it in the machine
         if: matrix.suite == 'e2e'
         env:
+          PACKAGE: ${{ matrix.package }}
           PY: ${{ matrix.python }}
         run: |
-          # libatomic: for the Node that Playwright brings, not in Rocky's cloud image.
-          sh tools/vm.sh root dnf install -y -q cockpit-ws cockpit-bridge cockpit-system cronie diffutils libatomic "$PY"
           sh tools/vm.sh root mkdir -p /root/cj
           tar -cf - src test/e2e_cockpit.py | sh tools/vm.sh root tar -C /root/cj -xf -
-          sh tools/vm.sh copy /root/cj dist/*.rpm
-          sh tools/vm.sh root sh -c "'dnf install -y -q /root/cj/cockpit-cronjobs-*.rpm && rpm -q cockpit-cronjobs cockpit-bridge cronie'"
-          sh tools/vm.sh root systemctl enable --now crond
+          sh tools/vm.sh copy /root/cj "dist/"*."$PACKAGE" tools/apt-update.sh
+          # libatomic: for the Node that Playwright brings, not in every cloud image. The script goes in
+          # on standard input, so apt-get reads /dev/null: a package's own script could read the rest.
+          if [ "$PACKAGE" = deb ]; then
+            sh tools/vm.sh root sh -es << 'EOF'
+          export DEBIAN_FRONTEND=noninteractive
+          sh /root/cj/apt-update.sh < /dev/null
+          apt-get install -y -qq --no-install-recommends cockpit-ws cockpit-bridge cockpit-system cron \
+              libatomic1 python3-venv < /dev/null > /dev/null
+          apt-get install -y -qq --no-install-recommends /root/cj/cockpit-cronjobs_*.deb < /dev/null > /dev/null
+          dpkg-query -W cockpit-cronjobs cockpit-ws cockpit-bridge cron
+          systemctl is-active cron
+          EOF
+          else
+            sh tools/vm.sh root dnf install -y -q cockpit-ws cockpit-bridge cockpit-system cronie diffutils libatomic "$PY"
+            sh tools/vm.sh root sh -c "'dnf install -y -q /root/cj/cockpit-cronjobs-*.rpm && rpm -q cockpit-cronjobs cockpit-bridge cronie'"
+            sh tools/vm.sh root systemctl enable --now crond
+          fi
           sh tools/vm.sh root "$PY" -m venv /root/cj/venv
           sh tools/vm.sh root /root/cj/venv/bin/pip install -q "$(grep '^playwright==' test/requirements.txt)"
       # Installed by hand, so that removing the package does not take them along as dependencies.
@@ -403,13 +421,15 @@ jobs:
           sh tools/vm.sh root systemctl enable --now crond
           sh tools/vm.sh copy /root/up dist/*.rpm test/e2e/upgrade.sh
           sh tools/vm.sh copy /root/up/previous "previous/$PREVIOUS_RPM"
-      # cockpit-ws from a copy (bin_t): the original's label would take it into the web server's
-      # confined domain, which may not run a bridge as root. This way the bridge runs as root in the
-      # caller's domain, as an administrator's does after a login.
+      # cockpit-ws from a copy: under SELinux (bin_t) the original's label would take it into the web
+      # server's confined domain, which may not run a bridge as root. This way the bridge runs as root
+      # in the caller's domain, as an administrator's does after a login.
       - name: Cockpit in the machine as root, without login, and the Playwright server here
         if: matrix.suite == 'e2e'
+        env:
+          WS: ${{ matrix.package == 'deb' && '/usr/lib/cockpit/cockpit-ws' || '/usr/libexec/cockpit-ws' }}
         run: |
-          sh tools/vm.sh root install -m 755 /usr/libexec/cockpit-ws /usr/local/bin/cockpit-ws-e2e
+          sh tools/vm.sh root install -m 755 "$WS" /usr/local/bin/cockpit-ws-e2e
           sh tools/vm.sh root sh -c "'systemctl is-active --quiet firewalld && firewall-cmd -q --add-port=9091/tcp || true'"
           sh tools/vm.sh root sh -c "'setsid nohup /usr/local/bin/cockpit-ws-e2e --no-tls --port 9091 --address 0.0.0.0 --local-session=cockpit-bridge > /root/cj/cockpit-ws.log 2>&1 < /dev/null &'"
           url=http://127.0.0.1:9091/cockpit/@localhost/cronjobs/index.html
@@ -424,7 +444,7 @@ jobs:
           if [ "$up" != 1 ]; then cat "$RUNNER_TEMP/playwright-server.log"; exit 1; fi
           sh tools/vm.sh back 3333
       - name: The SELinux check catches a denial on purpose; then the mark in the audit log
-        if: matrix.suite == 'e2e'
+        if: matrix.suite == 'e2e' && matrix.package == 'rpm'
         run: |
           sh tools/vm.sh avc-selftest
           sh tools/vm.sh avc-mark
@@ -448,6 +468,7 @@ jobs:
         if: matrix.suite == 'upgrade'
         run: sh tools/vm.sh root sh -c "'cd /root/up && OUT=/root/up/session sh upgrade.sh remove'"
       - name: No SELinux denials during the test
+        if: matrix.package == 'rpm'
         run: sh tools/vm.sh avc-check
       - name: Logs
         if: always()
@@ -455,24 +476,24 @@ jobs:
           OS: ${{ matrix.os }}
           SUITE: ${{ matrix.suite }}
         run: |
-          mkdir -p e2e-el
+          mkdir -p e2e-vm
           if [ "$SUITE" = upgrade ]; then
-            sh tools/vm.sh fetch e2e-el /root/up/session || true
-            if [ -f e2e-el/root/up/session/report.md ]; then
-              { echo "### upgrade, $OS"; cat e2e-el/root/up/session/report.md; } >> "$GITHUB_STEP_SUMMARY"
+            sh tools/vm.sh fetch e2e-vm /root/up/session || true
+            if [ -f e2e-vm/root/up/session/report.md ]; then
+              { echo "### upgrade, $OS"; cat e2e-vm/root/up/session/report.md; } >> "$GITHUB_STEP_SUMMARY"
             fi
           else
-            sh tools/vm.sh fetch e2e-el /root/cj/test/shots /root/cj/cockpit-ws.log || true
+            sh tools/vm.sh fetch e2e-vm /root/cj/test/shots /root/cj/cockpit-ws.log || true
           fi
-          sh tools/vm.sh root journalctl -u crond --no-pager -n 200 > e2e-el/crond.txt 2>&1 || true
-          sh tools/vm.sh logs e2e-el || true
-          cp "$RUNNER_TEMP/playwright-server.log" e2e-el/ 2> /dev/null || true
+          sh tools/vm.sh root journalctl -u cron -u crond --no-pager -n 200 > e2e-vm/cron.txt 2>&1 || true
+          sh tools/vm.sh logs e2e-vm || true
+          cp "$RUNNER_TEMP/playwright-server.log" e2e-vm/ 2> /dev/null || true
       - name: Keep the screenshots and the logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.suite }}-${{ matrix.os }}
-          path: e2e-el/
+          path: e2e-vm/
 
   # The required check: green only when the end-to-end test passed with both. It runs even when
   # one of them failed, since a check that is skipped would count as passed.
