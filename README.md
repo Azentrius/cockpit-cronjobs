@@ -442,6 +442,10 @@ with 2.11.0 (see [cronie and SELinux](#cronie-and-selinux)).
   text that is not UTF-8. The card says which; fix the crontab on the console, then reload.
 - **“The run recorder is missing”** or **“can be updated”:** jobs that record their runs need
   `/usr/local/libexec/cockpit-cronjobs-run`; the notice installs or updates it.
+- **A recorded run never ends on Ubuntu 26.04** (2.11.0 and older): the run recorder could hang after a
+  short job. Update Cron Jobs, then the run recorder with the page's notice. Runs that hang already end
+  with `sudo pkill -f '^tail -c 65537$'`: they write their record, without the job's output. A job that
+  is still running goes on; only its output is not kept.
 - **“PAM keeps cron from starting jobs”** (since 2.11.0): cronie's log shows that PAM
   refused to start the jobs of the users named, with PAM's reason, and none of their jobs has started
   since. `journalctl -t crond` says why; a common cause is a line of `/etc/environment` that pam_env
