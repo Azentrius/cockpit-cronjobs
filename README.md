@@ -242,10 +242,11 @@ sudo zypper install --allow-unsigned-rpm ./cockpit-cronjobs-X.Y.Z-1.noarch.rpm  
 
 The `.rpm` of a release carries no package signature (the repository signs its own copy): `zypper`
 needs `--allow-unsigned-rpm`, and the two checks above take the place of the signature. The tests
-install the `.deb` on Debian 13 and, over 2.10.2, on Ubuntu 24.04 (job `upgrade`), and the `.rpm` on
+install the `.deb` on Debian 13 and, over 2.10.2, on Ubuntu 24.04 (job `upgrade`), in Debian 13 and
+Ubuntu 26.04 VMs also with Cockpit and cron (job `e2e-vm`), and the `.rpm` on
 Fedora 43 and on the RHEL rebuilds Rocky Linux and AlmaLinux 9 and 10 (job `install`), in Rocky Linux
 9 and 10 VMs with SELinux enforcing also with Cockpit and cronie, fresh and over 2.10.2 (job
-`e2e-el`); installing the packages on RHEL itself or openSUSE is untested.
+`e2e-vm`); installing the packages on RHEL itself or openSUSE is untested.
 
 On other systems the archive `cockpit-cronjobs-X.Y.Z.tar.gz` of a release holds the page:
 `sudo tar -xzf cockpit-cronjobs-X.Y.Z.tar.gz -C /usr/share/cockpit`. It brings no status for the Status
@@ -489,9 +490,11 @@ make docs-shots   # the screenshots of this README into docs/ (CI keeps them as 
 crontab, so only use it on a throwaway machine or container (see the top of the file). CI runs it on
 every pull request and every push to `main`, on the runner's throwaway VM, twice: with the Cockpit of Ubuntu 24.04 and
 cron as installed, and with the Cockpit of its backports and cron at `-L 15` (check `e2e`). It also
-runs with cronie and the `.rpm` in Rocky Linux 9 and 10 VMs with SELinux enforcing (job `e2e-el`,
-`tools/vm.sh`, not yet a required check): the test as root in the machine, the browser on the runner,
-and the job fails on any SELinux denial during the test.
+runs with the package and the distribution's own Cockpit in VMs (job `e2e-vm`, `tools/vm.sh`), the test
+as root in the machine and the browser on the runner: on Debian 13 (Cockpit 337) and Ubuntu 26.04
+(Cockpit 360) with their cron and the `.deb` (not yet required checks), and on Rocky Linux 9 and 10
+with cronie, the `.rpm` and SELinux enforcing, where the job fails on any SELinux denial during the
+test (required checks).
 
 `test/e2e/upgrade.sh` tests the update from 2.10.2 on a throwaway machine, in three steps: it installs
 the packages of that release, as its GitHub release serves them (checked against the pinned SHA-256
@@ -503,7 +506,7 @@ status timer stay as they were, that cron goes on recording, that the status cou
 for a user without rights, and that the removal takes the package's files, units and status files
 and leaves the crontabs, the runs and the run recorder. CI runs it with Debian's cron and the `.deb`
 on the runner (job `upgrade`), and with cronie and the `.rpm` in the Rocky Linux 9 and 10 VMs (job
-`e2e-el`, suite `upgrade`, not yet a required check). There the status unit of 2.10.2 has to fail
+`e2e-vm`, suite `upgrade`, not yet a required check). There the status unit of 2.10.2 has to fail
 first, with an SELinux denial for root's crontab alone and again with the other user's, and the check
 for denials covers everything from the upgrade on. A build with the version of that release goes over
 it as a reinstall, which runs the package's scripts as an upgrade does.
@@ -558,8 +561,8 @@ How to set up, test and send a change is in [CONTRIBUTING.md](CONTRIBUTING.md); 
     single quotes stay and the space before a `#` goes; a line pam_env cannot read makes PAM refuse
     every cron job (crond logs "FAILED to authorize user with PAM"). The page and the status warn when
     cronie's log shows PAM refusing jobs, until a job of that user starts again.
-- BusyBox cron (Alpine) is not supported. The packages are tested on Debian 13, Ubuntu 24.04, Fedora
-  43, Rocky Linux and AlmaLinux 9 and 10; installing them on RHEL itself or openSUSE is untested.
+- BusyBox cron (Alpine) is not supported. The packages are tested on Debian 13, Ubuntu 24.04 and 26.04,
+  Fedora 43, Rocky Linux and AlmaLinux 9 and 10; installing them on RHEL itself or openSUSE is untested.
 - English and German only (see [Translations](#translations)).
 
 ## License
