@@ -1,14 +1,22 @@
 # Changelog
 
-## Unreleased
+## 2.11.1 – 2026-12-27
+
+On Ubuntu 26.04 a run of a short job that records its runs could hang for ever. It no longer does, once
+the run recorder on the server is updated: the page offers that with one click.
 
 - **Recorded jobs on Ubuntu 26.04:** a run of a short job that records its runs could hang there, by
   cron as well as by "run now", depending on timing: the command ran, but the run recorder waited for
   ever, wrote no record and stayed as a process, and a job set not to start while a run goes on would
   not start again. Ubuntu 26.04 takes `tail` from uutils, which opens its standard input a second time
   by its path; on the recorder's named pipe that waits for a writer that has gone. The recorder gives
-  `tail` an ordinary pipe now. Its version is 4: the page offers the update of the installed one. With
-  GNU's `tail`, as on Debian and on RHEL and its rebuilds, nothing changes.
+  `tail` an ordinary pipe now. With GNU's `tail`, as on Debian and on RHEL and its rebuilds, nothing
+  changes.
+- **After the update:** the run recorder has version 4. The package does not replace the one in
+  `/usr/local/libexec`; the page's notice "The run recorder can be updated" does. Runs that hang
+  already stay until they are ended: the README says how, under "Operation and troubleshooting".
+- **Tests:** the end-to-end test in a real Cockpit runs on Debian 13 and Ubuntu 26.04 as well, each with
+  its own Cockpit and cron.
 
 ## 2.11.0 – 2026-11-01
 
