@@ -22,7 +22,7 @@ function t(name, fn) {
 const shape = v => Array.isArray(v) ? "array:" + v.length : typeof v === "function" ? "function:" + v.length
     : v && typeof v === "object" ? "object:" + Object.keys(v).sort().join(",") : typeof v;
 
-t("languages", () => assert.deepStrictEqual(LANGS.sort(), ["de", "en"]));
+t("languages", () => assert.deepStrictEqual(LANGS.sort(), ["de", "en", "zh"]));
 t("every language file is loaded by the page", () => LANGS.forEach(l => assert.ok(html.includes(`<script src="i18n/${l}.js"></script>`), l)));
 
 for (const part of ["ui", "schedule"]) {
@@ -88,6 +88,9 @@ t("the reason SELinux names both types and the fixes", () => {
         assert.strictEqual((s.match(/`/g) || []).length % 2, 0, l + ": code marks in pairs");
         ["`etc_t`", "`system_cron_spool_t`", "`restorecon`", "`chcon -t system_cron_spool_t`", "SELinux"]
             .forEach(part => assert.ok(s.includes(part), `${l}: ${part}`));
+        const other = why("etc_t", "other_cron_spool_t");
+        ["`etc_t`", "`other_cron_spool_t`", "`chcon -t other_cron_spool_t`"]
+            .forEach(part => assert.ok(other.includes(part), `${l}: uses the types given (${part})`));
     });
     Object.entries(texts.en.ui.ignoredWhy).forEach(([k, v]) => {
         if (k !== "selinux") LANGS.forEach(l => assert.strictEqual(typeof texts[l].ui.ignoredWhy[k], "string", `${l}.${k}`));
@@ -112,7 +115,8 @@ t("the notice on PAM refusing jobs names who, why, when and where to look", () =
     LANGS.forEach(l => {
         const ui = texts[l].ui;
         const who = ui.pamRefusedUser("root", "Critical error - immediate abort");
-        assert.strictEqual(who, "root (Critical error - immediate abort)", l);
+        if (l === "zh") assert.ok(who.includes("root") && who.includes("Critical error - immediate abort"), `${l}: ${who}`);
+        else assert.strictEqual(who, "root (Critical error - immediate abort)", l);
         const body = ui.pamRefusedBody(who + " " + ui.pamRefusedMore(3), "WHEN");
         assert.ok(body.includes(who + " ") && body.includes("WHEN"), l + ": " + body);
         assert.ok(body.includes("`journalctl -t crond`") && body.includes("`/etc/environment`") && body.includes("`export`"), l);
@@ -134,6 +138,7 @@ t("the notes on cron's logind session name it and its variables", () => {
 t("locales", () => {
     assert.strictEqual(texts.de.locale, "de-DE");
     assert.strictEqual(texts.en.locale, "en-US");
+    assert.strictEqual(texts.zh.locale, "zh-CN");
 });
 
 console.log(`${passed} passed${process.exitCode ? ", some FAILED" : ""}`);

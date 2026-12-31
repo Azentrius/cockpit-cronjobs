@@ -96,24 +96,25 @@
         if (kind === "missing") return {};
         const at = new Date(Date.now() - (kind === "stale" ? 2 * 3600e3 : 60e3)).toISOString().replace(/\.\d+Z$/, "Z");
         const bad = kind === "failed";
-        const doc = de => {
-            const say = (en, d) => de ? d : en;
+        const doc = lang => {
+            const say = (en, d, zh) => lang === "de" ? d : lang === "zh" ? zh : en;
             const item = (id, state, title, value, detail, link) =>
                 ({ id, state, title, value, detail, link, checked_at: at, stale_after: 3600 });
             return JSON.stringify({
                 schema: 1, addon: "cronjobs", label: "Cron Jobs", checked_at: at, state: bad ? "danger" : "ok",
-                summary: bad ? say("1 job failed in the last 24 hours.", "1 Job ist in den letzten 24 Stunden fehlgeschlagen.")
-                    : say("No recorded job failed in the last 24 hours.", "Kein aufgezeichneter Job ist in den letzten 24 Stunden fehlgeschlagen."),
+                summary: bad ? say("1 job failed in the last 24 hours.", "1 Job ist in den letzten 24 Stunden fehlgeschlagen.", "最近 24 小时有 1 个任务失败。")
+                    : say("No recorded job failed in the last 24 hours.", "Kein aufgezeichneter Job ist in den letzten 24 Stunden fehlgeschlagen.", "最近 24 小时没有已记录运行情况的任务失败。"),
                 items: [
-                    item("failed", bad ? "danger" : "ok", say("Failed jobs (last 24 hours)", "Fehlgeschlagene Jobs (letzte 24 Stunden)"),
-                         bad ? "1" : "0", bad ? "update-geoip-1a2b" : say("Recorded jobs: 1, none failed.", "Aufgezeichnete Jobs: 1, keiner fehlgeschlagen."),
+                    item("failed", bad ? "danger" : "ok", say("Failed jobs (last 24 hours)", "Fehlgeschlagene Jobs (letzte 24 Stunden)", "失败任务（最近 24 小时）"),
+                         bad ? "1" : "0", bad ? "update-geoip-1a2b" : say("Recorded jobs: 1, none failed.", "Aufgezeichnete Jobs: 1, keiner fehlgeschlagen.", "已记录运行情况的任务：1；均未失败。"),
                          "#/overview/results"),
-                    item("cron", "ok", say("Cron service", "Cron-Dienst"), say("running", "läuft"),
-                         say("cron is running.", "cron läuft."), "#/overview/notices"),
+                    item("cron", "ok", say("Cron service", "Cron-Dienst", "Cron 服务"), say("running", "läuft", "正在运行"),
+                         say("cron is running.", "cron läuft.", "cron 正在运行。"), "#/overview/notices"),
                 ],
             }) + "\n";
         };
-        return { "/var/lib/cockpit-cronjobs/status.json": doc(false), "/var/lib/cockpit-cronjobs/status.de.json": doc(true) };
+        return { "/var/lib/cockpit-cronjobs/status.json": doc("en"), "/var/lib/cockpit-cronjobs/status.de.json": doc("de"),
+                 "/var/lib/cockpit-cronjobs/status.zh.json": doc("zh") };
     }
 
     const M = window.__mock = {

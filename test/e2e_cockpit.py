@@ -711,7 +711,7 @@ with sync_playwright() as p:
         except ValueError:
             return r.returncode, {}, r.stdout + r.stderr
 
-    sh(f"rm -f {STATE}/status.json {STATE}/status.de.json")
+    sh(f"rm -f {STATE}/status.json {STATE}/status.de.json {STATE}/status.zh.json")
     rc, doc, out = status_as_nobody("en")
     check(rc == 0 and doc.get("state") == "none" and doc.get("items") == [] and "No status yet" in doc.get("summary", ""),
           "no status before the unit ran: " + out)
@@ -721,18 +721,19 @@ with sync_playwright() as p:
     check(r.returncode == 0, "the status unit runs: " + r.stderr +
           sh("journalctl -u cockpit-cronjobs-status.service --no-pager -n 20").stdout)
     modes = [os.stat(f"{STATE}/{f}").st_mode & 0o777 if os.path.exists(f"{STATE}/{f}") else None
-             for f in ("status.json", "status.de.json")]
-    check(modes == [0o644, 0o644], "status files of mode 644: " + repr(modes))
+             for f in ("status.json", "status.de.json", "status.zh.json")]
+    check(modes == [0o644, 0o644, 0o644], "status files of mode 644: " + repr(modes))
     def status_item(doc, name):
         return next((i for i in doc.get("items", []) if i.get("id") == name), {})
 
     # With cron at -L 15 its log counts too: the job of /etc/cron.d by its path (that of the root
     # crontab is gone by now, so it does not count)
     for lang, summary, running in (("en", " failed in the last 24 hours.", "running"),
-                                   ("de", " in den letzten 24 Stunden fehlgeschlagen.", "läuft")):
+                                   ("de", " in den letzten 24 Stunden fehlgeschlagen.", "läuft"),
+                                   ("zh", "个任务失败。", "正在运行")):
         rc, doc, out = status_as_nobody(lang)
         failed = status_item(doc, "failed")
-        named = re.sub(r" (and|und) \d+ (more|weitere)$", "", failed.get("detail", "")).split(", ")
+        named = re.sub(r" (and|und|以及另外) \d+ (more|weitere|项)$", "", failed.get("detail", "")).split(", ")
         check(rc == 0 and doc.get("schema") == 1 and doc.get("addon") == "cronjobs" and doc.get("state") == "danger" and
               doc.get("summary", "").endswith(summary) and failed.get("state") == "danger" and
               "sumfail-0001" in named and f"{conv_fail}.timer" in named and f"{fail_timer}.timer" not in out and
@@ -750,6 +751,12 @@ with sync_playwright() as p:
           cron_item.get("detail") == f"{CRON_UNIT}.service is not running, so no cron job starts." and
           doc.get("summary", "").startswith("The cron service is not running, so no cron job starts."),
           "the status with cron stopped: " + out)
+    rc, doc, out = status_as_nobody("zh")
+    cron_item = status_item(doc, "cron")
+    check(rc == 0 and cron_item.get("value") == "已停止" and
+          cron_item.get("detail") == f"{CRON_UNIT}.service 未运行，因此 cron 任务无法启动。" and
+          doc.get("summary", "").startswith("cron 服务未运行，因此没有 cron 任务会启动。"),
+          "Chinese status with cron stopped: " + out)
     page.click("#reload")
     wait_idle(page)
     check("Der cron-Dienst läuft nicht" in page.inner_text("#notices"), "the page with cron stopped: " + page.inner_text("#notices"))

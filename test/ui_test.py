@@ -60,6 +60,7 @@ def open_page(browser, query="", width=1280, height=900, dark=False, cookie=None
     page.goto(BASE + ("?" + query if query else ""))
     wait_js(page, "document.querySelector('#meta').textContent.includes('Serverzeit') || "
                   "document.querySelector('#meta').textContent.includes('Server time') || "
+                  "document.querySelector('#meta').textContent.includes('服务器时间') || "
                   "document.querySelector('#root-body .az-empty')")
     wait_idle(page)
     return page
@@ -2037,6 +2038,13 @@ with sync_playwright() as p:
     page = open_page(browser, "nopo=1", cookie="de-de")
     check(page.inner_text("#tabs").startswith("Übersicht"), "German from CockpitLang cookie")
     page.context.close()
+    page = open_page(browser, "nopo=1", cookie="zh-CN")
+    check(page.inner_text("#tabs").startswith("概览"),
+          "Simplified Chinese from CockpitLang cookie: tab label")
+    page.context.close()
+    page = open_page(browser, "nopo=1", cookie="zh-TW")
+    check(page.inner_text("#tabs").startswith("Overview"), "Traditional Chinese falls back to English")
+    page.context.close()
     page = open_page(browser, "lang=en", cookie="de-de")
     check(page.inner_text("#tabs").startswith("Übersicht"), "cookie (Cockpit menu choice) wins")
     page.context.close()
@@ -2104,7 +2112,8 @@ with sync_playwright() as p:
     page.context.close()
 
     # ---------- the status icon in Cockpit's menu (menu-status.js) ----------
-    STATUS_EN, STATUS_DE = "/var/lib/cockpit-cronjobs/status.json", "/var/lib/cockpit-cronjobs/status.de.json"
+    STATUS_EN, STATUS_DE, STATUS_ZH = ("/var/lib/cockpit-cronjobs/status.json", "/var/lib/cockpit-cronjobs/status.de.json",
+                                       "/var/lib/cockpit-cronjobs/status.zh.json")
 
     def menu_status(page):
         """What the page sent the shell for its menu entry last ("unset" before the first)."""
@@ -2123,6 +2132,16 @@ with sync_playwright() as p:
     check(menu_status(page) == {"type": "error", "title": "1 job failed in the last 24 hours."} and
           mock(page, "fileReads") == [STATUS_EN] and "Refresh" in page.inner_text("#reload"),
           "English chosen in Cockpit's menu: the English file, as the page: " + repr(menu_status(page)))
+    page.context.close()
+    page = open_page(browser, "status=failed", cookie="zh-CN")
+    check(menu_status(page) == {"type": "error", "title": "最近 24 小时有 1 个任务失败。"} and
+          mock(page, "fileReads") == [STATUS_ZH] and page.inner_text("#tabs").startswith("概览"),
+          "Simplified Chinese chosen in Cockpit: the Chinese status file and menu tooltip: " + repr(menu_status(page)))
+    page.context.close()
+    page = open_page(browser, "status=failed", cookie="zh-TW")
+    check(menu_status(page) == {"type": "error", "title": "1 job failed in the last 24 hours."} and
+          mock(page, "fileReads") == [STATUS_EN] and page.inner_text("#tabs").startswith("Overview"),
+          "Traditional Chinese: the English status file and menu tooltip: " + repr(menu_status(page)))
     page.context.close()
     page = open_page(browser, "status=stale")
     st = menu_status(page)
